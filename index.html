@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Sin señal</title>
+
+<style>
+html, body {
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: black;
+    font-family: Arial, sans-serif;
+}
+
+canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.mensaje {
+    position: absolute;
+    bottom: 30px;
+    width: 100%;
+    text-align: center;
+    color: rgba(255,255,255,0.75);
+    font-size: 22px;
+    letter-spacing: 2px;
+    text-shadow: 0 0 10px white;
+    z-index: 10;
+}
+
+.clickAudio {
+    position: absolute;
+    top: 20px;
+    width: 100%;
+    text-align: center;
+    color: yellow;
+    font-size: 18px;
+    z-index: 20;
+    animation: blink 1s infinite;
+}
+
+@keyframes blink {
+    50% { opacity: 0.2; }
+}
+</style>
+</head>
+
+<body>
+
+<div class="clickAudio">
+🔊 HAZ CLIC PARA ACTIVAR EL AUDIO
+</div>
+
+<div class="mensaje">
+TRANSMISIÓN FUERA DEL AIRE
+</div>
+
+<canvas id="noise"></canvas>
+
+<script>
+//
+// TV STATIC VISUAL
+//
+
+const canvas = document.getElementById("noise");
+const ctx = canvas.getContext("2d");
+
+function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+}
+resize();
+
+window.addEventListener("resize", resize);
+
+function noise() {
+
+    const imageData = ctx.createImageData(canvas.width, canvas.height);
+    const buffer = new Uint32Array(imageData.data.buffer);
+
+    for (let i = 0; i < buffer.length; i++) {
+
+        const val = Math.random() > 0.5 ? 255 : 0;
+
+        buffer[i] =
+            (255 << 24) |
+            (val << 16) |
+            (val << 8) |
+            val;
+    }
+
+    ctx.putImageData(imageData, 0, 0);
+
+    // líneas TV vieja
+    ctx.fillStyle = "rgba(0,0,0,0.10)";
+
+    for (let y = 0; y < canvas.height; y += 4) {
+        ctx.fillRect(0, y, canvas.width, 1);
+    }
+}
+
+setInterval(noise, 40);
+
+//
+// AUDIO STATIC
+//
+
+let audioStarted = false;
+
+async function iniciarAudio() {
+
+    if (audioStarted) return;
+
+    audioStarted = true;
+
+    const AudioContextClass =
+        window.AudioContext || window.webkitAudioContext;
+
+    const audioCtx = new AudioContextClass();
+
+    await audioCtx.resume();
+
+    const bufferSize = 2 * audioCtx.sampleRate;
+
+    const noiseBuffer = audioCtx.createBuffer(
+        1,
+        bufferSize,
+        audioCtx.sampleRate
+    );
+
+    const output = noiseBuffer.getChannelData(0);
+
+    for (let i = 0; i < bufferSize; i++) {
+        output[i] = Math.random() * 2 - 1;
+    }
+
+    const whiteNoise = audioCtx.createBufferSource();
+    whiteNoise.buffer = noiseBuffer;
+    whiteNoise.loop = true;
+
+    // filtro
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = "highpass";
+    filter.frequency.value = 500;
+
+    // volumen
+    const gainNode = audioCtx.createGain();
+    gainNode.gain.value = 0.05;
+
+    whiteNoise.connect(filter);
+    filter.connect(gainNode);
+    gainNode.connect(audioCtx.destination);
+
+    whiteNoise.start(0);
+
+    document.querySelector(".clickAudio").style.display = "none";
+}
+
+document.body.addEventListener("click", iniciarAudio);
+document.body.addEventListener("touchstart", iniciarAudio);
+</script>
+
+</body>
+</html>
